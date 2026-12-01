@@ -1,4 +1,4 @@
-﻿# Daily automation: 1) start local server briefly if not running, try /api/sync
+﻿# Daily automation: 1) start local server in the background if not running (left running), try /api/sync
 # 2) push whatever local data exists to the deployed Render site.
 # Registered in Windows Task Scheduler (task name: IG_Dashboard_DailySync).
 
@@ -20,13 +20,13 @@ try {
     $portInUse = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue
 } catch {}
 
-$startedServer = $false
-$serverProcess = $null
 if (-not $portInUse) {
-    Log "local server not running, starting it"
-    $serverProcess = Start-Process -FilePath "node" -ArgumentList "server.js" -WorkingDirectory $projectDir -WindowStyle Hidden -PassThru
-    $startedServer = $true
-    Start-Sleep -Seconds 6
+    # Start it in the background (no window) and LEAVE IT RUNNING, so http://localhost:3000 works all day.
+    Log "local server not running, starting it in the background (kept running)"
+    # (Start-Process -Wait would also wait for the server itself, which never exits - so wait for the launcher only.)
+    $launcher = Start-Process -FilePath "wscript.exe" -ArgumentList "`"$projectDir\start-dashboard-hidden.vbs`" /silent" -PassThru
+    $launcher.WaitForExit(30000) | Out-Null
+    Start-Sleep -Seconds 2
 } else {
     Log "local server already running"
 }
@@ -43,12 +43,6 @@ try {
     Log "push-remote output: $pushOutput"
 } catch {
     Log "push-remote failed: $($_.Exception.Message)"
-}
-
-if ($startedServer -and $serverProcess) {
-    Start-Sleep -Seconds 1
-    Stop-Process -Id $serverProcess.Id -Force -ErrorAction SilentlyContinue
-    Log "stopped the local server we started"
 }
 
 Log "=== daily sync finished ==="
